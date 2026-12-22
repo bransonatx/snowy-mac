@@ -96,3 +96,22 @@ test('webhook validates untouched payload, replay timestamp, signature and dupli
  assert.equal((await worker.fetch(signed(raw,new Date(Date.now()-600000)),env)).status,403);
  assert.equal((await worker.fetch(new Request(ORIGIN+'/api/webhooks/polar',{method:'POST',body:raw}),env)).status,403);
 });
+test('a provider failure while confirming a payment answers in JSON and recovers',async()=>{
+ const {env}=environment();const req=()=>new Request(ORIGIN+'/api/payment?ref='+ref);const working=env.POLAR_FETCH;
+ await worker.fetch(request(valid),env);
+ for(const [failure,status] of [[async()=>{throw Error('timeout');},503],[async()=>new Response('upstream down',{status:502}),503],[async()=>Response.json(null),409]]){
+  env.POLAR_FETCH=failure;const response=await worker.fetch(req(),env);
+  assert.equal(response.status,status);assert.equal(typeof (await response.json()).error,'string');
+ }
+ env.POLAR_FETCH=working;assert.equal((await(await worker.fetch(req(),env)).json()).status,'succeeded');
+});
+test('a failing Durable Object reaches the visitor as a JSON 503 on every payment route',async()=>{
+ const {env}=environment();const objects=env.PAYMENTS.get.bind(env.PAYMENTS);
+ env.PAYMENTS.get=name=>name.startsWith('rate:')?objects(name):{fetch:async()=>{throw Error('object reset');}};
+ const id='broken-object-event',now=new Date(),raw=JSON.stringify({type:'order.paid'});
+ const hook=new Request(ORIGIN+'/api/webhooks/polar',{method:'POST',headers:{'webhook-id':id,'webhook-timestamp':String(Math.floor(now.getTime()/1000)),'webhook-signature':new Webhook(secret).sign(id,now,raw)},body:raw});
+ for(const attempt of [request(valid),new Request(ORIGIN+'/api/payment?ref='+ref),hook]){
+  const response=await worker.fetch(attempt,env);
+  assert.equal(response.status,503);assert.match((await response.json()).error,/download for \$0/);
+ }
+});
