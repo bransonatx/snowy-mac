@@ -27,6 +27,12 @@ function environment() {
 }
 function request(value,origin=ORIGIN){return new Request(ORIGIN+'/api/checkout',{method:'POST',headers:{origin,'Content-Type':'application/json'},body:JSON.stringify(value)});}
 const valid={amountCents:200,context:'download',requestId:ref};
+test('Worker entry exports only handlers and classes, so the Workers runtime can start it',()=>{
+ // workerd unwraps every named export of the main module as a handler object or a class and
+ // refuses to start the Worker when one is a string, number or boolean.
+ for(const [name,value] of Object.entries(entry))
+  assert.ok(typeof value==='function'||(value!==null&&typeof value==='object'&&!Array.isArray(value)),`export "${name}" is a ${typeof value}; workerd rejects it at startup`);
+});
 test('server rejects tampered amounts, products, redirects and request identifiers',async()=>{
  for (const changes of [
    {amountCents: -1}, {amountCents: 1.1}, {amountCents: 100001},
@@ -97,10 +103,4 @@ test('webhook validates untouched payload, replay timestamp, signature and dupli
  assert.equal((await worker.fetch(signed(raw+' '),env)).status,403);
  assert.equal((await worker.fetch(signed(raw,new Date(Date.now()-600000)),env)).status,403);
  assert.equal((await worker.fetch(new Request(ORIGIN+'/api/webhooks/polar',{method:'POST',body:raw}),env)).status,403);
-});
-test('Worker entry exports only handlers and classes, so the Workers runtime can start it',()=>{
- // workerd unwraps every named export of the main module as a handler object or a class and
- // refuses to start the Worker when one is a string, number or boolean.
- for(const [name,value] of Object.entries(entry))
-  assert.ok(typeof value==='function'||(value!==null&&typeof value==='object'&&!Array.isArray(value)),`export "${name}" is a ${typeof value}; workerd rejects it at startup`);
 });
