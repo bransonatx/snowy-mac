@@ -1,6 +1,7 @@
 import { Webhook } from 'standardwebhooks';
 import { DOWNLOADS, DOWNLOAD_URL, MAX_AMOUNT_CENTS } from '../src/payments.js';
-export const ORIGIN = 'https://snowy.aauburn.com';
+// Not exported: workerd rejects a main module whose named exports are not handlers or classes.
+const ORIGIN = 'https://snowy.aauburn.com';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export function json(data, status = 200) {
   return Response.json(data, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' } });

@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Webhook} from 'standardwebhooks';
-import worker,{PaymentState,ORIGIN,validateCheckout,checkoutURL} from '../server/worker.js';
+import worker,{PaymentState,validateCheckout,checkoutURL} from '../server/worker.js';
+import * as entry from '../server/worker.js';
 import {DOWNLOADS} from '../src/payments.js';
+const ORIGIN='https://snowy.aauburn.com';
 const ref='d15b0f1b-a942-4d07-88c0-7731e6b5bdbc';
 const secret='whsec_'+Buffer.from('snowy-testing-secret-32-bytes-long').toString('base64');
 function environment() {
@@ -95,4 +97,10 @@ test('webhook validates untouched payload, replay timestamp, signature and dupli
  assert.equal((await worker.fetch(signed(raw+' '),env)).status,403);
  assert.equal((await worker.fetch(signed(raw,new Date(Date.now()-600000)),env)).status,403);
  assert.equal((await worker.fetch(new Request(ORIGIN+'/api/webhooks/polar',{method:'POST',body:raw}),env)).status,403);
+});
+test('Worker entry exports only handlers and classes, so the Workers runtime can start it',()=>{
+ // workerd unwraps every named export of the main module as a handler object or a class and
+ // refuses to start the Worker when one is a string, number or boolean.
+ for(const [name,value] of Object.entries(entry))
+  assert.ok(typeof value==='function'||(value!==null&&typeof value==='object'&&!Array.isArray(value)),`export "${name}" is a ${typeof value}; workerd rejects it at startup`);
 });
