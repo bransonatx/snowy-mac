@@ -192,8 +192,9 @@ export function setupDownloadFlow({ onOpen = () => {}, onSupportOpen = () => {} 
         try {
           for (let i = 0; i < 5; i++) {
             const response = await fetch('/api/payment?ref=' + encodeURIComponent(reference), { cache: 'no-store', signal: AbortSignal.timeout(15000) });
-            const result = await response.json();
-            if (!response.ok) throw Error('We couldn’t confirm this payment. You can still download for $0.');
+            // An edge or proxy error page is not JSON; never show its parser error to a supporter.
+            const result = await response.json().catch(() => null);
+            if (!response.ok || !result) throw Error('We couldn’t confirm this payment. You can still download for $0.');
             if (result.status === 'succeeded') {
               if (Object.hasOwn(DOWNLOADS, result.context)) showBuild(result.context);
               message(feedback, result.amountCents > 0 ? 'Thank you for supporting Snowy! Your download is ready below.' : 'Your download is ready. Enjoy the snow!');
