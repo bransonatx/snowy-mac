@@ -39,8 +39,10 @@ public readonly record struct Body(
             point.Y < Top - padding || point.Y > Bottom + padding) return false;
         var corner = Math.Clamp(CornerRadius, 0, MathF.Min(Size.X, Size.Y) * 0.5f);
         var radius = corner + padding;
-        var cx = Math.Clamp(point.X, Left + corner, Right - corner);
-        var cy = Math.Clamp(point.Y, Top + corner, Bottom - corner);
+        // When the corner is half the size, Left + corner can round one ulp past Right - corner,
+        // which Math.Clamp rejects with an exception.
+        var cx = MathF.Min(MathF.Max(point.X, Left + corner), Right - corner);
+        var cy = MathF.Min(MathF.Max(point.Y, Top + corner), Bottom - corner);
         var dx = point.X - cx;
         var dy = point.Y - cy;
         return dx * dx + dy * dy <= radius * radius;

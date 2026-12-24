@@ -15,6 +15,7 @@ var cases = new (string Name, Action Run)[]
     ("large synthetic decoration IDs retain a varied cap silhouette", LargeDecorationIdsKeepLobes),
     ("loose snow remains represented while in flight", PushedSnowKeepsVisibleMass),
     ("oversized rounded body corners remain safe and consistent", OversizedBodyCornersAreClamped),
+    ("windows clipped to a thin strip on a scaled display remain safe", ClippedWindowStripsRemainSafe),
 };
 
 foreach (var test in cases)
@@ -206,6 +207,21 @@ static void OversizedBodyCornersAreClamped()
     var body = new Body(99, Vector2.Zero, new Vector2(8, 8), BodyKind.Decoration, 100);
     Check(body.Contains(new Vector2(4, 4)), "A tiny body should contain its center after radius clamping.");
     Check(!body.Contains(new Vector2(8, 8)), "The clamped rounded hit box should not include the distant corner.");
+}
+
+static void ClippedWindowStripsRemainSafe()
+{
+    // A window dragged off the bottom of a 150% display leaves a 13 px strip: 8.67 DIPs at a
+    // fractional top, so its clamped corner is exactly half the height.
+    var strip = new Body(42, new Vector2(100 / 1.5f, 1587 / 1.5f), new Vector2(900 / 1.5f, 13 / 1.5f));
+    Check(strip.IsValid, "The clipped strip should still be a physical body.");
+    Check(strip.Contains(new Vector2(strip.Left + 50, strip.Top + strip.Size.Y / 2)),
+        "A clipped strip should contain points across its middle.");
+    var snow = new SnowSimulation(1707, 1067);
+    snow.SetBodies(new[] { strip });
+    for (var i = 0; i < 300; i++)
+        snow.Step(1f / 30, Snowfall.Flurry, Vector2.Zero, new Vector2(300, 1060), SnowTool.Shovel, false);
+    Check(Profile(snow, 42).Heights.All(float.IsFinite), "Snow on a clipped strip should stay finite.");
 }
 
 static void Advance(SnowSimulation simulation, int frames)
