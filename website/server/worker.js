@@ -57,13 +57,13 @@ export default {
         let value; try { value = JSON.parse(await body(request,1024)); } catch { return json({error:'Invalid request.'},400); }
         if (!validateCheckout(value)) return json({error:'Choose a valid amount from $0 to $1,000.'},422);
         if (value.amountCents === 0) return json({url:DOWNLOADS[value.context] ?? DOWNLOAD_URL,free:true});
-        return state(env,`checkout:${value.requestId}`).fetch(new Request('https://internal/create',{method:'POST',body:JSON.stringify(value)}));
+        return await state(env,`checkout:${value.requestId}`).fetch(new Request('https://internal/create',{method:'POST',body:JSON.stringify(value)}));
       }
       if (url.pathname === '/api/payment') {
         if (request.method !== 'GET') return json({error:'Method not allowed.'},405);
         if (!UUID.test(url.searchParams.get('ref'))) return json({error:'Invalid checkout reference.'},400);
         if (!await limit(request,env,'status',60)) return json({error:'Please wait a minute.'},429);
-        return state(env,`checkout:${url.searchParams.get('ref')}`).fetch(new Request('https://internal/status'));
+        return await state(env,`checkout:${url.searchParams.get('ref')}`).fetch(new Request('https://internal/status'));
       }
       if (url.pathname === '/api/webhooks/polar') {
         if (request.method !== 'POST') return json({error:'Method not allowed.'},405);
@@ -75,7 +75,7 @@ export default {
         } catch { return json({error:'Invalid signature.'},403); }
         // No fulfillment gate: Snowy is free. Only deduplicate authenticated events;
         // order state is always retrieved directly from Polar on a payment return.
-        return state(env,`event:${id}`).fetch(new Request('https://internal/event',{method:'POST',body:JSON.stringify({ type: event.type })}));
+        return await state(env,`event:${id}`).fetch(new Request('https://internal/event',{method:'POST',body:JSON.stringify({ type: event.type })}));
       }
       return json({error:'Not found.'},404);
     } catch { return json({error:'Payments are temporarily unavailable. You can still download for $0.'},503); }
@@ -105,8 +105,10 @@ export class PaymentState {
       const previous = await storage.get('checkout');
       if (path === '/status') {
         if (!previous?.id) return json({error:'Checkout not found or expired.'},404);
-        const checkout = await polar(this.env,`checkouts/${encodeURIComponent(previous.id)}`);
-        if (checkout.product_id !== this.env.POLAR_PRODUCT_ID || checkout.currency !== 'usd') return json({error:'Checkout mismatch.'},409);
+        // Answer in JSON instead of throwing: an exception here resets this object and reaches the visitor as a bare 500.
+        let checkout; try { checkout = await polar(this.env,`checkouts/${encodeURIComponent(previous.id)}`); }
+        catch (error) { console.error('Payment status provider error', error.name); return json({error:'Payment status is temporarily unavailable. You can still download for $0.'},503); }
+        if (checkout?.product_id !== this.env.POLAR_PRODUCT_ID || checkout.currency !== 'usd') return json({error:'Checkout mismatch.'},409);
         return json({status:checkout.status,context:previous.context,amountCents:checkout.amount});
       }
       const value = await request.json();

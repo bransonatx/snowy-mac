@@ -74,6 +74,7 @@ try {
     await desktopCheck(run);
     await mobileCheck(run);
     await windowsCheckoutReturnCheck();
+    await paymentReturnFailureCheck();
     results.push({
       run,
       desktop: "passed",
@@ -702,6 +703,22 @@ async function mobileCheck(run) {
         e.sessionId === p.sessionId && e.method === "Runtime.exceptionThrown",
     );
     assert.deepEqual(errors, [], "No phone runtime exceptions");
+  } finally {
+    await p.close();
+  }
+}
+
+async function paymentReturnFailureCheck() {
+  // The static dev server answers /api/payment with a plain-text 404, like an edge error page.
+  const p = await page(1280, 800, false, "?payment=d15b0f1b-a942-4d07-88c0-7731e6b5bdbc");
+  try {
+    await p.wait('!/confirming/i.test(document.querySelector("#download-feedback").textContent)');
+    assert.equal(
+      await p.evaluate('document.querySelector("#download-feedback").textContent'),
+      "We couldn’t confirm this payment. You can still download for $0.",
+      "A status reply that is not JSON never shows a parser error",
+    );
+    assert.ok(await p.evaluate('document.querySelector("#download-dialog").open'));
   } finally {
     await p.close();
   }
